@@ -1,0 +1,12 @@
+{
+  "overview.workspace": "Workspace %1",
+  "overview.display": "%1  ·  %2",
+  "overview.move": "Move workspace to %1",
+  "overview.pin": "Pin workspace",
+  "overview.unpin": "Unpin workspace",
+  "overview.close": "Close window",
+  "overview.empty": "Empty workspace",
+  "overview.keys": "↑ ↓  Workspaces     Tab  Windows     P  Pin / unpin     Shift + ↑ ↓  Reorder     Esc  Close",
+  "overview.dragWindow": "Drop on a workspace or another display to move this window",
+  "overview.dragWorkspace": "Drop on a workspace to reorder, or on another display to move"
+}
