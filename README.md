@@ -1,8 +1,6 @@
-# Cosmicland — workspaces inspirados en COSMIC™ para Omarchy
+# Stellar Workspaces — dynamic vertical workspaces for Omarchy
 
-> Independent project, not affiliated with or endorsed by System76. COSMIC™ is a trademark of System76, Inc.
-
-Dynamic, vertical workspaces on each display, with a workspace overview and bar indicator. This is a Hyprland Lua module and an Omarchy shell plugin, **not** an installation of COSMIC or a replacement compositor.
+Dynamic, vertical workspaces on each display, with a workspace overview and bar indicator. This is a Hyprland Lua module and an Omarchy shell plugin.
 
 ## Install or update
 
@@ -14,7 +12,7 @@ From the checkout, as the desktop user in an active Omarchy session:
 
 Target: Omarchy 4.6 with Lua Hyprland 0.57, Omarchy shell (Quickshell), Python 3 and Linux/glibc. Needs the normal `~/.config/hypr/hyprland.lua` module imports, one `omarchy.workspaces` widget in `~/.config/omarchy/shell.json`, and real directories/files rather than symlinks. No root, downloads, daemon or build step. The installer copies the files, so the checkout can move. Run it again after updating the checkout. `--no-reload` skips the explicit `hyprctl` calls, not the desktop's own file watchers.
 
-The installer backs up changes under `~/.local/state/omarchy-cosmic-workspaces/backups/`. It installs `~/.config/hypr/cosmic.lua` and `~/.config/omarchy/plugins/io.github.sudo-make-jon.cosmicland/`, wires them into the two configs and checks `hyprctl configerrors`. It disables a marked `omarchy-5x2` block and the known `hypr.monique-workspaces` override if present. Monique can still regenerate display settings: the loader ignores numeric workspace assignments in `hypr/monitors.lua`. Other custom workspace plugins, binding scripts and explicit persistent workspace rules can conflict; disable those first.
+The installer backs up changes under `~/.local/state/omarchy-stellar-workspaces/backups/`. It installs `~/.config/hypr/stellar-workspaces.lua` and `~/.config/omarchy/plugins/io.github.sudo-make-jon.stellar-workspaces/`, wires them into the two configs and checks `hyprctl configerrors`. It disables a marked `omarchy-5x2` block and the known `hypr.monique-workspaces` override if present. Monique can still regenerate display settings: the loader ignores numeric workspace assignments in `hypr/monitors.lua`. Other custom workspace plugins, binding scripts and explicit persistent workspace rules can conflict; disable those first.
 
 ## Use
 
@@ -42,9 +40,9 @@ Super + W formerly closed a window (**Super + Q** still does). Super + Tab repla
 
 ### Compatibility boundaries
 
-This targets the [current compositor defaults](https://github.com/pop-os/cosmic-comp/blob/master/cosmic-comp-config/src/workspace.rs) and [System76 shortcuts](https://system76.com/support/pop-cosmic-keyboard-shortcuts/), not every COSMIC Settings option. There is no global spanning or horizontal mode. Hyprland keeps its own tiling tree, focus rules, animation and window cycling. The overview uses Wayland previews where available. Hidden or protected windows may not supply frames. Scratchpads and special workspaces are outside the numbered stacks.
+There is no global spanning or horizontal mode. Hyprland keeps its own tiling tree, focus rules, animation and window cycling. The overview uses Wayland previews where available. Hidden or protected windows may not supply frames. Scratchpads and special workspaces are outside the numbered stacks.
 
-Slots are not raw Hyprland IDs. Empty slots materialize on demand. A command or another plugin using raw IDs bypasses slot order. Use `hyprctl dispatch 'o.cosmic.action("slot",nil,0)'` for the last workspace or `hyprctl dispatch 'o.cosmic.action("step",nil,-1)'` for the previous one. Session order lives in `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/cosmic-stacks`; pins are stored by monitor identity under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/cosmic-pins`. No window contents are written by this plugin.
+Slots are not raw Hyprland IDs. Empty slots materialize on demand. A command or another plugin using raw IDs bypasses slot order. Use `hyprctl dispatch 'o.stellar.action("slot",nil,0)'` for the last workspace or `hyprctl dispatch 'o.stellar.action("step",nil,-1)'` for the previous one. Session order lives in `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/stellar-stacks`; pins are stored by monitor identity under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/stellar-pins`. No window contents are written by this plugin.
 
 ## Remove
 

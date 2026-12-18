@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.sudo-make-jon.stellar-workspaces",
+  "name": "Stellar Workspaces",
+  "version": "1.0.0",
+  "author": "sudo-make-jon",
+  "license": "MIT",
+  "description": "Dynamic vertical workspace stacks and a workspace overview for Omarchy.",
+  "kinds": [
+    "overlay",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Overview.qml",
+    "barWidget": "Indicator.qml"
+  },
+  "barWidget": {
+    "displayName": "Stellar Workspaces",
+    "description": "Current display’s workspaces and overview",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}
