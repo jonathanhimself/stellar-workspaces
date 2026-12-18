@@ -12,8 +12,8 @@
   ],
   "keepLoaded": true,
   "entryPoints": {
-    "overlay": "io.github.jonathanhimself.stellar-workspaces/Overview.qml",
-    "barWidget": "io.github.jonathanhimself.stellar-workspaces/Indicator.qml"
+    "overlay": "Overview.qml",
+    "barWidget": "Indicator.qml"
   },
   "barWidget": {
     "displayName": "Stellar Workspaces",

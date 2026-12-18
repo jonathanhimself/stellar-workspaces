@@ -89,12 +89,27 @@ def fingerprints(data):
     return hashlib.sha256(data).hexdigest()
 
 
+# Plugin files live in the repository root (the marketplace layout: one
+# plugin, manifest.json at the root). The installer copies exactly these
+# into ~/.config/omarchy/plugins/<ID>/.
+PLUGIN_FILES = ('manifest.json', 'Indicator.qml', 'Overview.qml',
+                'OverviewScreen.qml', 'Stack.qml', 'WindowPreview.qml',
+                'i18n/en.json')
+
+
 def sources():
     lua = snapshot(ROOT / LUA.name)
-    plugin = snapshot(ROOT / ID, tree=True)
+    plugin = {}
+    for rel in PLUGIN_FILES:
+        data = snapshot(ROOT / rel)
+        require(isinstance(data, bytes) and data.decode().strip(),
+                f'Missing or empty {rel}')
+        parts = rel.split('/')
+        node = plugin
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = data
     require(isinstance(lua, bytes) and lua.decode().strip(), 'Missing or empty stellar-workspaces.lua')
-    require(isinstance(plugin, dict) and isinstance(plugin.get('manifest.json'), bytes),
-            f'Missing {ID}/manifest.json')
     manifest = parse(plugin['manifest.json'], 'manifest.json')
     kinds = manifest.get('kinds')
     entries = manifest.get('entryPoints')
