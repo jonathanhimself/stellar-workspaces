@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install or remove COSMIC workspace integration for Omarchy 4.6."""
+"""Install or remove Cosmicland, COSMIC-inspired workspaces for Omarchy 4.6."""
 
 import argparse
 import ctypes
@@ -21,8 +21,14 @@ HYPR = CONFIG / 'hypr/hyprland.lua'
 LUA = HYPR.with_name('cosmic.lua')
 SHELL = CONFIG / 'omarchy/shell.json'
 STOCK = 'omarchy.workspaces'
-ID = 'cosmic.workspaces'
+ID = 'io.github.sudo-make-jon.cosmicland'
+# Pre-rename plugin ID. Kept only so install/uninstall can migrate an
+# existing installation (plugin folder, shell.json entries and the
+# fingerprint key in current.json) without losing pins or backups,
+# which live outside the plugin folder and are left untouched.
+OLD_ID = 'cosmic.workspaces'
 PLUGIN = SHELL.parent / 'plugins' / ID
+OLD_PLUGIN = SHELL.parent / 'plugins' / OLD_ID
 STATE = Path.home() / '.local/state/omarchy-cosmic-workspaces'
 CURRENT = STATE / 'current.json'
 BACKUPS = STATE / 'backups'
@@ -99,6 +105,8 @@ def sources():
 MONITORS = 'require("hypr.monitors")'
 WRAPPER = 'require("hypr.cosmic").monitors()'
 SETUP = 'require("hypr.cosmic").setup()'
+# Marker written into hyprland.lua by pre-rename installs; kept verbatim
+# so existing installations are still recognised and can be undone.
 DISABLED = '-- cosmic.workspaces disabled: '
 MONIQUE = 'package.loaded["default.hypr.monitor-workspaces"] = require("hypr.monique-workspaces")'
 
@@ -178,13 +186,18 @@ def shell_config(raw, state, uninstall):
     widgets = [entry for section in layout.values() for entry in section]
     require(all(isinstance(entry, dict) and isinstance(entry.get('id'), str)
                 for entry in widgets + plugins), f'{SHELL}: expected entries with an id')
-    matches = [entry for entry in widgets if entry['id'] in (STOCK, ID)]
-    enabled = [entry for entry in plugins if entry['id'] == ID]
+    matches = [entry for entry in widgets if entry['id'] in (STOCK, ID, OLD_ID)]
+    enabled = [entry for entry in plugins if entry['id'] in (ID, OLD_ID)]
     installed = 'version' in state
-    expected = ID if installed else STOCK
-    require(len(matches) == 1 and matches[0]['id'] == expected,
-            f'{SHELL}: expected a single {expected} widget and no competing workspace entry')
-    require(enabled == ([{'id': ID}] if installed else []), f'{SHELL}: conflicting {ID} plugin entry')
+    if installed:
+        require(len(matches) == 1 and matches[0]['id'] in (ID, OLD_ID),
+                f'{SHELL}: expected a single {ID} widget and no competing workspace entry')
+        require(len(enabled) == 1 and enabled[0] == {'id': matches[0]['id']},
+                f'{SHELL}: conflicting plugin entry for {matches[0]["id"]}')
+    else:
+        require(len(matches) == 1 and matches[0]['id'] == STOCK,
+                f'{SHELL}: expected a single {STOCK} widget and no competing workspace entry')
+        require(enabled == [], f'{SHELL}: conflicting {ID} plugin entry')
     if uninstall:
         matches[0]['id'] = STOCK
         plugins.remove(enabled[0])
@@ -199,9 +212,19 @@ def shell_config(raw, state, uninstall):
         return encode(obj)
     disabled = obj.get('disabledPlugins', [])
     require(isinstance(disabled, list), f'{SHELL}: expected a disabledPlugins list')
-    require(ID not in disabled, f'{ID} is explicitly disabled in {SHELL}')
+    require(ID not in disabled and OLD_ID not in disabled,
+            f'{ID} is explicitly disabled in {SHELL}')
     if installed:
-        return raw
+        if matches[0]['id'] == ID:
+            return raw
+        # Migrate a pre-rename installation in place: same widget slot and
+        # plugin entry, new ID. originalShell is preserved so uninstall
+        # still restores the pre-install configuration.
+        matches[0]['id'] = ID
+        enabled[0]['id'] = ID
+        result = encode(obj)
+        state['installedShell'] = fingerprints(result)
+        return result
     matches[0]['id'] = ID
     obj['plugins'] = plugins
     plugins.append({'id': ID})
@@ -244,7 +267,7 @@ def apply(old, new):
                     staged.chmod(stat.S_IMODE(path.stat().st_mode))
                 elif path == CURRENT:
                     staged.chmod(0o600)
-            require(snapshot(path, tree=path == PLUGIN) == old[path],
+            require(snapshot(path, tree=path in (PLUGIN, OLD_PLUGIN)) == old[path],
                     f'{path} changed during installation; try again')
             src, dst = (path, staged) if new[path] is None else (staged, path)
             flags = EXCHANGE if old[path] is not None and new[path] is not None else NOREPLACE
@@ -258,7 +281,7 @@ def install(uninstall):
     current = snapshot(CURRENT)
     state = {}
     if current is None:
-        for path in (LUA, PLUGIN):
+        for path in (LUA, PLUGIN, OLD_PLUGIN):
             require(not os.path.lexists(path), f'Unmanaged {path}; move it aside before installing')
         if uninstall:
             print('Not installed.')
@@ -268,23 +291,33 @@ def install(uninstall):
         require(state.get('version') == 1 and isinstance(state.get('installedShell'), str)
                 and isinstance(state.get('originalShell'), str) and isinstance(state.get('extraEol'), bool),
                 f'Invalid or unsupported state: {CURRENT}')
-    old = {CURRENT: current, HYPR: snapshot(HYPR), SHELL: snapshot(SHELL), LUA: None, PLUGIN: None}
+        require((ID in state) != (OLD_ID in state),
+                f'Invalid or unsupported state: {CURRENT}')
+    old = {CURRENT: current, HYPR: snapshot(HYPR), SHELL: snapshot(SHELL),
+           LUA: None, PLUGIN: None, OLD_PLUGIN: None}
     if current is not None:
-        for path in (LUA, PLUGIN):
-            old[path] = snapshot(path, tree=path == PLUGIN)
-            require(old[path] is not None and state.get(path.name) == fingerprints(old[path]),
+        installed_plugin = PLUGIN if ID in state else OLD_PLUGIN
+        other_plugin = OLD_PLUGIN if ID in state else PLUGIN
+        for path, key in ((LUA, LUA.name), (installed_plugin, installed_plugin.name)):
+            old[path] = snapshot(path, tree=path in (PLUGIN, OLD_PLUGIN))
+            require(old[path] is not None and state.get(key) == fingerprints(old[path]),
                     f'{path} was removed or edited; save your changes and restore the installed copy first')
+        require(not os.path.lexists(other_plugin),
+                f'Unmanaged {other_plugin}; move it aside before installing')
     require(old[HYPR] is not None and old[SHELL] is not None,
             f'Expected existing {HYPR} and {SHELL}')
     shell = shell_config(old[SHELL], state, uninstall)
     hypr = hypr_config(old[HYPR], state, uninstall)
     if uninstall:
-        # Remove references before removing their targets.
-        new = {HYPR: hypr, SHELL: shell, PLUGIN: None, LUA: None, CURRENT: None}
+        # Remove references before removing their targets. Both plugin
+        # folders are cleared so a pre-rename install uninstalls cleanly.
+        new = {HYPR: hypr, SHELL: shell, PLUGIN: None, OLD_PLUGIN: None, LUA: None, CURRENT: None}
     else:
         lua, plugin = sources()
+        state.pop(OLD_ID, None)
         state.update({'version': 1, LUA.name: fingerprints(lua), ID: fingerprints(plugin)})
-        new = {LUA: lua, PLUGIN: plugin, SHELL: shell, HYPR: hypr, CURRENT: encode(state)}
+        new = {LUA: lua, PLUGIN: plugin, OLD_PLUGIN: None, SHELL: shell, HYPR: hypr,
+               CURRENT: encode(state)}
     if apply(old, new):
         print('Uninstalled.' if uninstall else 'Installed.', flush=True)
     else:
@@ -296,7 +329,7 @@ def main():
     parser.add_argument('--uninstall', action='store_true', help='restore prior workspace configuration')
     parser.add_argument('--no-reload', action='store_true', help='only edit files; skip both hyprctl commands')
     args = parser.parse_args()
-    for path in (HYPR.parent, PLUGIN.parent, BACKUPS):
+    for path in (HYPR.parent, PLUGIN.parent, OLD_PLUGIN.parent, BACKUPS):
         for parent in (path, *path.parents):
             require(not parent.is_symlink(), f'Refusing symlink: {parent}')
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)

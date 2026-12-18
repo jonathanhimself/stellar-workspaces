@@ -8,7 +8,7 @@ import qs.Ui
 
 BarWidget {
     id: root
-    moduleName: "cosmic.workspaces"
+    moduleName: "io.github.sudo-make-jon.cosmicland"
     implicitWidth: grid.implicitWidth
     implicitHeight: grid.implicitHeight
     property real remainder: 0

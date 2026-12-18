@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.sudo-make-jon.cosmicland",
+  "name": "Cosmicland",
+  "version": "1.0.0",
+  "author": "sudo-make-jon",
+  "license": "MIT",
+  "description": "Independent COSMIC-inspired dynamic workspace stacks and a vertical overview for Omarchy.",
+  "kinds": [
+    "overlay",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "io.github.sudo-make-jon.cosmicland/Overview.qml",
+    "barWidget": "io.github.sudo-make-jon.cosmicland/Indicator.qml"
+  },
+  "barWidget": {
+    "displayName": "Cosmicland",
+    "description": "Current display’s workspaces and overview",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

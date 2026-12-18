@@ -1,4 +1,6 @@
-# COSMIC workspaces for Omarchy
+# Cosmicland — workspaces inspirados en COSMIC™ para Omarchy
+
+> Independent project, not affiliated with or endorsed by System76. COSMIC™ is a trademark of System76, Inc.
 
 Dynamic, vertical workspaces on each display, with a workspace overview and bar indicator. This is a Hyprland Lua module and an Omarchy shell plugin, **not** an installation of COSMIC or a replacement compositor.
 
@@ -12,7 +14,7 @@ From the checkout, as the desktop user in an active Omarchy session:
 
 Target: Omarchy 4.6 with Lua Hyprland 0.57, Omarchy shell (Quickshell), Python 3 and Linux/glibc. Needs the normal `~/.config/hypr/hyprland.lua` module imports, one `omarchy.workspaces` widget in `~/.config/omarchy/shell.json`, and real directories/files rather than symlinks. No root, downloads, daemon or build step. The installer copies the files, so the checkout can move. Run it again after updating the checkout. `--no-reload` skips the explicit `hyprctl` calls, not the desktop's own file watchers.
 
-The installer backs up changes under `~/.local/state/omarchy-cosmic-workspaces/backups/`. It installs `~/.config/hypr/cosmic.lua` and `~/.config/omarchy/plugins/cosmic.workspaces/`, wires them into the two configs and checks `hyprctl configerrors`. It disables a marked `omarchy-5x2` block and the known `hypr.monique-workspaces` override if present. Monique can still regenerate display settings: the loader ignores numeric workspace assignments in `hypr/monitors.lua`. Other custom workspace plugins, binding scripts and explicit persistent workspace rules can conflict; disable those first.
+The installer backs up changes under `~/.local/state/omarchy-cosmic-workspaces/backups/`. It installs `~/.config/hypr/cosmic.lua` and `~/.config/omarchy/plugins/io.github.sudo-make-jon.cosmicland/`, wires them into the two configs and checks `hyprctl configerrors`. It disables a marked `omarchy-5x2` block and the known `hypr.monique-workspaces` override if present. Monique can still regenerate display settings: the loader ignores numeric workspace assignments in `hypr/monitors.lua`. Other custom workspace plugins, binding scripts and explicit persistent workspace rules can conflict; disable those first.
 
 ## Use
 
@@ -51,3 +53,7 @@ Slots are not raw Hyprland IDs. Empty slots materialize on demand. A command or 
 ```
 
 This restores the earlier workspace hooks and stock widget, preserving unrelated config edits. Backups and pin preferences remain. The installer refuses to overwrite locally edited managed assets; save those edits separately and restore the installed versions before retrying. If a config check fails, use the same uninstall command from a terminal or `./install --uninstall --no-reload` from a TTY, then log back in.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
