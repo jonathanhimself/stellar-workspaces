@@ -21,12 +21,12 @@ HYPR = CONFIG / 'hypr/hyprland.lua'
 LUA = HYPR.with_name('stellar-workspaces.lua')
 SHELL = CONFIG / 'omarchy/shell.json'
 STOCK = 'omarchy.workspaces'
-ID = 'io.github.sudo-make-jon.stellar-workspaces'
+ID = 'io.github.jonathanhimself.stellar-workspaces'
 # Pre-rename plugin IDs and paths. Kept only so install/uninstall can
 # migrate an existing installation (plugin folder, shell.json entries,
 # the fingerprint keys in current.json, the Lua module, the state
 # directory and the pins file) without losing pins or backups.
-OLD_IDS = ('io.github.sudo-make-jon.cosmicland', 'cosmic.workspaces')
+OLD_IDS = ('io.github.sudo-make-jon.stellar-workspaces', 'io.github.sudo-make-jon.cosmicland', 'cosmic.workspaces')
 OLD_LUA = HYPR.with_name('cosmic.lua')
 PLUGIN = SHELL.parent / 'plugins' / ID
 OLD_PLUGINS = tuple(SHELL.parent / 'plugins' / old for old in OLD_IDS)
