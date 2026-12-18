@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "cosmic.workspaces",
+  "name": "COSMIC Workspaces",
+  "version": "1.0.0",
+  "author": "sudo-make-jon",
+  "description": "Independent dynamic workspace stacks and a vertical overview for Omarchy.",
+  "kinds": ["overlay", "bar-widget"],
+  "keepLoaded": true,
+  "entryPoints": { "overlay": "Overview.qml", "barWidget": "Indicator.qml" },
+  "barWidget": {
+    "displayName": "COSMIC Workspaces",
+    "description": "Current display’s workspaces and overview",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

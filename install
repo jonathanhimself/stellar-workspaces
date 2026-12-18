@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Install or remove COSMIC workspace integration for Omarchy 4.6."""
+
+import argparse
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+import stat
+import subprocess
+import sys
+from contextlib import ExitStack
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parent
+CONFIG = Path.home() / '.config'
+HYPR = CONFIG / 'hypr/hyprland.lua'
+LUA = HYPR.with_name('cosmic.lua')
+SHELL = CONFIG / 'omarchy/shell.json'
+STOCK = 'omarchy.workspaces'
+ID = 'cosmic.workspaces'
+PLUGIN = SHELL.parent / 'plugins' / ID
+STATE = Path.home() / '.local/state/omarchy-cosmic-workspaces'
+CURRENT = STATE / 'current.json'
+BACKUPS = STATE / 'backups'
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def unique_keys(pairs):
+    obj = dict(pairs)
+    require(len(obj) == len(pairs), 'Duplicate JSON key; refusing to discard a value')
+    return obj
+
+
+def parse(data, name):
+    obj = json.loads(data, object_pairs_hook=unique_keys)
+    require(isinstance(obj, dict), f'Expected a JSON object in {name}')
+    return obj
+
+
+def encode(obj):
+    return (json.dumps(obj, indent=2, ensure_ascii=False, allow_nan=False) + '\n').encode()
+
+
+# A snapshot is file bytes, a directory of snapshots, or None for an absent path.
+# Never traverse links or read special files, including inside the plugin tree.
+def snapshot(path, *, tree=False):
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return None
+    if tree and stat.S_ISDIR(mode):
+        return {p.name: snapshot(p, tree=True) for p in sorted(path.iterdir())}
+    require(stat.S_ISREG(mode), f'Expected a regular file, not a symlink or other object: {path}')
+    return path.read_bytes()
+
+
+def write(path, data):
+    if isinstance(data, dict):
+        path.mkdir()
+        for name, child in data.items():
+            write(path / name, child)
+    else:
+        path.write_bytes(data)
+
+
+def fingerprints(data):
+    if isinstance(data, dict):
+        return {key: fingerprints(value) for key, value in data.items()}
+    return hashlib.sha256(data).hexdigest()
+
+
+def sources():
+    lua = snapshot(ROOT / LUA.name)
+    plugin = snapshot(ROOT / ID, tree=True)
+    require(isinstance(lua, bytes) and lua.decode().strip(), 'Missing or empty cosmic.lua')
+    require(isinstance(plugin, dict) and isinstance(plugin.get('manifest.json'), bytes),
+            f'Missing {ID}/manifest.json')
+    manifest = parse(plugin['manifest.json'], 'manifest.json')
+    kinds = manifest.get('kinds')
+    entries = manifest.get('entryPoints')
+    require(manifest.get('schemaVersion') == 1 and manifest.get('id') == ID
+            and isinstance(kinds, list) and 'bar-widget' in kinds and 'overlay' in kinds
+            and isinstance(entries, dict), f'Invalid {ID} manifest')
+    for key in ('barWidget', 'overlay'):
+        name = entries.get(key)
+        require(isinstance(name, str) and isinstance(plugin.get(name), bytes)
+                and plugin[name].decode().strip(), f'Missing or empty {key} entry point')
+    return lua, plugin
+
+
+MONITORS = 'require("hypr.monitors")'
+WRAPPER = 'require("hypr.cosmic").monitors()'
+SETUP = 'require("hypr.cosmic").setup()'
+DISABLED = '-- cosmic.workspaces disabled: '
+MONIQUE = 'package.loaded["default.hypr.monitor-workspaces"] = require("hypr.monique-workspaces")'
+
+
+def one(lines, value):
+    require(lines.count(value) == 1, f'{HYPR}: expected exactly one line: {value}')
+    return lines.index(value)
+
+
+def legacy_indices(lines):
+    """Only disable the explicitly marked 5x2 section and the known Monique override."""
+    disabled = set()
+    markers = [i for i, line in enumerate(lines) if line.startswith(
+        ('-- BEGIN omarchy-5x2', '-- END omarchy-5x2'))]
+    if markers:
+        require(len(markers) == 2 and lines[markers[0]].split()[:3] == ['--', 'BEGIN', 'omarchy-5x2']
+                and lines[markers[1]] == '-- END omarchy-5x2', 'Ambiguous omarchy-5x2 markers')
+        disabled.update(range(markers[0], markers[1] + 1))
+    if MONIQUE in lines:
+        i = one(lines, MONIQUE)
+        require(i > 0 and lines[i - 1] == 'require("default.hypr.helpers")',
+                'Unrecognized Monique override')
+        disabled.update([i - 1, i])
+    for i, line in enumerate(lines):
+        if i not in disabled and not line.startswith('--'):
+            require('hypr.monique-workspaces' not in line and 'default.hypr.monitor-workspaces' not in line,
+                    f'Unrecognized workspace override: {line}')
+    return disabled
+
+
+def hypr_config(raw, state, uninstall):
+    text = raw.decode()
+    eol = '\r\n' if '\r\n' in text else '\n'
+    lines = text.splitlines(keepends=True)
+    code = [line.strip() for line in lines]
+    if 'version' in state:
+        # Undo just our changes before reapplying, so setup stays last after user edits.
+        monitor = one(code, WRAPPER)
+        lines[monitor] = lines[monitor].replace(WRAPPER, MONITORS)
+        setup = one(code, SETUP)
+        lines.pop(setup)
+        disabled = [line for line in lines if line.startswith(DISABLED)]
+        require(state.get('disabled') == fingerprints(''.join(disabled).encode()),
+                f'{HYPR}: disabled workspace configuration was edited')
+        if setup == len(lines) and state.get('extraEol') and lines[-1].endswith(eol):
+            lines[-1] = lines[-1][:-len(eol)]
+        lines = [line.removeprefix(DISABLED) for line in lines]
+        code = [line.strip() for line in lines]
+    require(not any(line.startswith(DISABLED) or ('hypr.cosmic' in line and not line.startswith('--'))
+                    for line in code),
+            f'{HYPR}: unexpected COSMIC configuration')
+    if uninstall:
+        return ''.join(lines).encode()
+
+    monitor = one(code, MONITORS)
+    require(one(code, 'require("default.hypr.omarchy")') < monitor < one(code, 'require("default.hypr.toggles")'),
+            f'{HYPR}: expected Omarchy defaults, monitors, then toggles')
+    lines[monitor] = lines[monitor].replace(MONITORS, WRAPPER)
+    for i in legacy_indices(code):
+        lines[i] = DISABLED + lines[i]
+    state['extraEol'] = not lines[-1].endswith('\n')
+    if state['extraEol']:
+        lines[-1] += eol
+    state['disabled'] = fingerprints(''.join(line for line in lines if line.startswith(DISABLED)).encode())
+    lines.append(SETUP + eol)
+    return ''.join(lines).encode()
+
+
+def shell_config(raw, state, uninstall):
+    obj = parse(raw, SHELL)
+    bar = obj.get('bar')
+    layout = bar.get('layout') if isinstance(bar, dict) else None
+    plugins = obj.get('plugins', [])
+    require(obj.get('version') == 1 and isinstance(layout, dict)
+            and all(isinstance(section, list) for section in layout.values())
+            and isinstance(plugins, list), f'{SHELL}: expected Omarchy 4.6 layout and plugins')
+    widgets = [entry for section in layout.values() for entry in section]
+    require(all(isinstance(entry, dict) and isinstance(entry.get('id'), str)
+                for entry in widgets + plugins), f'{SHELL}: expected entries with an id')
+    matches = [entry for entry in widgets if entry['id'] in (STOCK, ID)]
+    enabled = [entry for entry in plugins if entry['id'] == ID]
+    installed = 'version' in state
+    expected = ID if installed else STOCK
+    require(len(matches) == 1 and matches[0]['id'] == expected,
+            f'{SHELL}: expected a single {expected} widget and no competing workspace entry')
+    require(enabled == ([{'id': ID}] if installed else []), f'{SHELL}: conflicting {ID} plugin entry')
+    if uninstall:
+        matches[0]['id'] = STOCK
+        plugins.remove(enabled[0])
+        original = state['originalShell']
+        before = parse(original, CURRENT)
+        if not plugins and 'plugins' not in before:
+            del obj['plugins']
+        # Preserve even the original whitespace/escaping on a clean round trip.
+        if fingerprints(raw) == state['installedShell']:
+            require(obj == before, f'Inconsistent shell backup in {CURRENT}')
+            return original.encode()
+        return encode(obj)
+    disabled = obj.get('disabledPlugins', [])
+    require(isinstance(disabled, list), f'{SHELL}: expected a disabledPlugins list')
+    require(ID not in disabled, f'{ID} is explicitly disabled in {SHELL}')
+    if installed:
+        return raw
+    matches[0]['id'] = ID
+    obj['plugins'] = plugins
+    plugins.append({'id': ID})
+    result = encode(obj)
+    state['originalShell'] = raw.decode()
+    state['installedShell'] = fingerprints(result)
+    return result
+
+
+# Linux renameat2 exchanges even two nonempty directories in one operation.
+# The old entry remains in staging until all changes have succeeded.
+renameat2 = ctypes.CDLL(None, use_errno=True).renameat2
+AT_FDCWD, NOREPLACE, EXCHANGE = -100, 1, 2
+
+
+def rename(src, dst, flags):
+    if renameat2(AT_FDCWD, os.fsencode(src), AT_FDCWD, os.fsencode(dst), flags):
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err), dst)
+
+
+def apply(old, new):
+    changes = [path for path in new if old[path] != new[path]]
+    if not changes:
+        return False
+    backup = BACKUPS / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    backup.mkdir(mode=0o700, parents=True)
+    for path, data in old.items():
+        if data is not None:
+            write(backup / path.name, data)
+    print(f'Backup: {backup}', flush=True)
+    with ExitStack() as staging, ExitStack() as rollback:
+        for path in changes:
+            path.parent.mkdir(exist_ok=True)
+            temp = staging.enter_context(TemporaryDirectory(prefix='.cosmic-', dir=path.parent))
+            staged = Path(temp) / path.name
+            if new[path] is not None:
+                write(staged, new[path])
+                if path in (HYPR, SHELL):
+                    staged.chmod(stat.S_IMODE(path.stat().st_mode))
+                elif path == CURRENT:
+                    staged.chmod(0o600)
+            require(snapshot(path, tree=path == PLUGIN) == old[path],
+                    f'{path} changed during installation; try again')
+            src, dst = (path, staged) if new[path] is None else (staged, path)
+            flags = EXCHANGE if old[path] is not None and new[path] is not None else NOREPLACE
+            rename(src, dst, flags)
+            rollback.callback(rename, dst, src, flags)
+        rollback.pop_all()
+    return True
+
+
+def install(uninstall):
+    current = snapshot(CURRENT)
+    state = {}
+    if current is None:
+        for path in (LUA, PLUGIN):
+            require(not os.path.lexists(path), f'Unmanaged {path}; move it aside before installing')
+        if uninstall:
+            print('Not installed.')
+            return
+    else:
+        state = parse(current, CURRENT)
+        require(state.get('version') == 1 and isinstance(state.get('installedShell'), str)
+                and isinstance(state.get('originalShell'), str) and isinstance(state.get('extraEol'), bool),
+                f'Invalid or unsupported state: {CURRENT}')
+    old = {CURRENT: current, HYPR: snapshot(HYPR), SHELL: snapshot(SHELL), LUA: None, PLUGIN: None}
+    if current is not None:
+        for path in (LUA, PLUGIN):
+            old[path] = snapshot(path, tree=path == PLUGIN)
+            require(old[path] is not None and state.get(path.name) == fingerprints(old[path]),
+                    f'{path} was removed or edited; save your changes and restore the installed copy first')
+    require(old[HYPR] is not None and old[SHELL] is not None,
+            f'Expected existing {HYPR} and {SHELL}')
+    shell = shell_config(old[SHELL], state, uninstall)
+    hypr = hypr_config(old[HYPR], state, uninstall)
+    if uninstall:
+        # Remove references before removing their targets.
+        new = {HYPR: hypr, SHELL: shell, PLUGIN: None, LUA: None, CURRENT: None}
+    else:
+        lua, plugin = sources()
+        state.update({'version': 1, LUA.name: fingerprints(lua), ID: fingerprints(plugin)})
+        new = {LUA: lua, PLUGIN: plugin, SHELL: shell, HYPR: hypr, CURRENT: encode(state)}
+    if apply(old, new):
+        print('Uninstalled.' if uninstall else 'Installed.', flush=True)
+    else:
+        print('Already up to date.', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--uninstall', action='store_true', help='restore prior workspace configuration')
+    parser.add_argument('--no-reload', action='store_true', help='only edit files; skip both hyprctl commands')
+    args = parser.parse_args()
+    for path in (HYPR.parent, PLUGIN.parent, BACKUPS):
+        for parent in (path, *path.parents):
+            require(not parent.is_symlink(), f'Refusing symlink: {parent}')
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(STATE, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        install(args.uninstall)
+    finally:
+        os.close(fd)
+    if not args.no_reload:
+        subprocess.run(['hyprctl', 'reload'], check=True)
+        errors = subprocess.check_output(['hyprctl', 'configerrors'], text=True).strip()
+        require(not errors, f'Hyprland reported configuration errors:\n{errors}')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f'install: {error}')
