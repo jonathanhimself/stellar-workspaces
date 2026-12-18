@@ -10,7 +10,7 @@ import os
 import stat
 import subprocess
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -278,10 +278,16 @@ def rename(src, dst, flags):
         raise OSError(err, os.strerror(err), dst)
 
 
+@contextmanager
 def apply(old, new):
+    """Swap in the new files, keeping rollback armed until the caller
+    confirms. The old entries stay in staging while the body runs; if it
+    raises, every swap is reversed. Only a clean exit discards rollback,
+    so callers must validate the live configuration inside the body."""
     changes = [path for path in new if old[path] != new[path]]
     if not changes:
-        return False
+        yield False
+        return
     backup = BACKUPS / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     backup.mkdir(mode=0o700, parents=True)
     for path, data in old.items():
@@ -305,8 +311,8 @@ def apply(old, new):
             flags = EXCHANGE if old[path] is not None and new[path] is not None else NOREPLACE
             rename(src, dst, flags)
             rollback.callback(rename, dst, src, flags)
+        yield True
         rollback.pop_all()
-    return True
 
 
 def migrate_state_dir():
@@ -321,31 +327,54 @@ def migrate_state_dir():
 
 
 def migrate_pins():
-    """Carry pin preferences over from the pre-rename pins file."""
+    """Carry pin preferences over from the pre-rename pins file.
+    Returns the (old, new) paths if a file moved, so a failed
+    validation can put it back."""
     if OLD_PINS.exists() and not PINS.exists():
         PINS.parent.mkdir(parents=True, exist_ok=True)
         OLD_PINS.rename(PINS)
+        return OLD_PINS, PINS
+    return None
 
 
 def migrate_session():
-    """Carry the runtime session order over from the pre-rename file."""
+    """Carry the runtime session order over from the pre-rename file.
+    Returns the (old, new) paths if a file moved, as migrate_pins."""
     runtime = os.environ.get('XDG_RUNTIME_DIR')
     signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE')
     if not runtime or not signature:
-        return
+        return None
     folder = Path(runtime) / 'hypr' / signature
     old, new = folder / 'cosmic-stacks', folder / 'stellar-stacks'
     if old.exists() and not new.exists():
         old.rename(new)
+        return old, new
+    return None
 
 
-def install(uninstall):
+def undo_migrations(moved):
+    """Put migrated pins/session files back after a failed validation."""
+    for old, new in reversed(moved):
+        if new.exists() and not old.exists():
+            new.rename(old)
+
+
+def validate_hyprland():
+    """Reload Hyprland and require a clean configuration."""
+    subprocess.run(['hyprctl', 'reload'], check=True)
+    errors = subprocess.check_output(['hyprctl', 'configerrors'], text=True).strip()
+    require(not errors, f'Hyprland reported configuration errors:\n{errors}')
+
+
+def install(uninstall, validate=None):
     current = snapshot(CURRENT)
     state = {}
     if current is None:
         for path in (LUA, OLD_LUA, *ALL_PLUGINS):
             require(not os.path.lexists(path), f'Unmanaged {path}; move it aside before installing')
         if uninstall:
+            if validate is not None:
+                validate()
             print('Not installed.')
             return
     else:
@@ -390,13 +419,43 @@ def install(uninstall):
         new = {LUA: lua, OLD_LUA: None, PLUGIN: plugin, SHELL: shell, HYPR: hypr,
                CURRENT: encode(state),
                **{plugin_path: None for plugin_path in OLD_PLUGINS}}
-    if apply(old, new):
+    # Validate the live configuration while rollback is still armed.
+    # If Hyprland rejects the reload, apply() restores every file,
+    # migrated pins/session files go back too, and the prior
+    # configuration is reloaded before reporting the failure.
+    moved = []
+    validation_error = None
+    try:
+        with apply(old, new) as changed:
+            if not uninstall:
+                for migrate in (migrate_pins, migrate_session):
+                    pair = migrate()
+                    if pair is not None:
+                        moved.append(pair)
+            if validate is not None:
+                try:
+                    validate()
+                except BaseException as error:
+                    validation_error = error
+                    raise
+    except BaseException:
+        undo_migrations(moved)
+        if validation_error is None:
+            raise
+        try:
+            validate()
+        except BaseException as reload_error:
+            raise ValueError(
+                'Hyprland validation failed and the previous configuration '
+                f'was restored, but reloading it also failed: {reload_error} '
+                f'(original error: {validation_error})') from validation_error
+        raise ValueError(
+            'Hyprland validation failed; the previous configuration was '
+            f'restored and reloaded: {validation_error}') from validation_error
+    if changed:
         print('Uninstalled.' if uninstall else 'Installed.', flush=True)
     else:
         print('Already up to date.', flush=True)
-    if not uninstall:
-        migrate_pins()
-        migrate_session()
 
 
 def main():
@@ -412,13 +471,10 @@ def main():
     fd = os.open(STATE, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        install(args.uninstall)
+        # Validation runs inside install(), while rollback is armed.
+        install(args.uninstall, None if args.no_reload else validate_hyprland)
     finally:
         os.close(fd)
-    if not args.no_reload:
-        subprocess.run(['hyprctl', 'reload'], check=True)
-        errors = subprocess.check_output(['hyprctl', 'configerrors'], text=True).strip()
-        require(not errors, f'Hyprland reported configuration errors:\n{errors}')
 
 
 if __name__ == '__main__':
