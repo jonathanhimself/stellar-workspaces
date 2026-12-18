@@ -7,7 +7,7 @@ QtObject {
     id: root
     property string output
     readonly property FileView source: FileView {
-        path: Quickshell.env("XDG_RUNTIME_DIR") + "/hypr/" + Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") + "/cosmic-stacks"
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/hypr/" + Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") + "/stellar-stacks"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
@@ -28,7 +28,7 @@ QtObject {
     function dispatch(op, value, arg) {
         if (!/^[a-zA-Z0-9._:-]+$/.test(output)) return
         const params = [op, output, value, arg].map(v => v === undefined ? "nil" : JSON.stringify(v))
-        Hyprland.dispatch("o.cosmic.action(" + params.join(",") + ")")
+        Hyprland.dispatch("o.stellar.action(" + params.join(",") + ")")
     }
     function choose(i) { if (rows[i]) dispatch("choose", rows[i].id) }
     function step(delta) { if (Number.isInteger(delta)) dispatch("step", delta) }

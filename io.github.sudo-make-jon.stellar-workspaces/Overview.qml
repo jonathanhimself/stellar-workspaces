@@ -27,7 +27,7 @@ Item {
   Connections {
     target: Hyprland
     function onRawEvent(event) {
-      if (event.name === "custom" && event.data === "cosmic:toggle") {
+      if (event.name === "custom" && event.data === "stellar:toggle") {
         if (root.opened) root.close()
         else root.open()
       }

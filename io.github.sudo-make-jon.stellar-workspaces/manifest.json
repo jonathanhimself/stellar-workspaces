@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "io.github.sudo-make-jon.cosmicland",
-  "name": "Cosmicland",
+  "id": "io.github.sudo-make-jon.stellar-workspaces",
+  "name": "Stellar Workspaces",
   "version": "1.0.0",
   "author": "sudo-make-jon",
   "license": "MIT",
-  "description": "Independent COSMIC-inspired dynamic workspace stacks and a vertical overview for Omarchy.",
+  "description": "Dynamic vertical workspace stacks and a workspace overview for Omarchy.",
   "kinds": [
     "overlay",
     "bar-widget"
@@ -16,7 +16,7 @@
     "barWidget": "Indicator.qml"
   },
   "barWidget": {
-    "displayName": "Cosmicland",
+    "displayName": "Stellar Workspaces",
     "description": "Current display’s workspaces and overview",
     "category": "Compositor",
     "allowMultiple": false,

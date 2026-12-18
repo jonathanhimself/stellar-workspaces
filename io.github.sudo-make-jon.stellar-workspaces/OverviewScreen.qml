@@ -14,7 +14,7 @@ PanelWindow {
   screen: modelData
   anchors { top: true; bottom: true; left: true; right: true }
   exclusionMode: ExclusionMode.Ignore
-  WlrLayershell.namespace: "cosmic-workspaces"
+  WlrLayershell.namespace: "stellar-workspaces"
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
   color: Commons.Color.background

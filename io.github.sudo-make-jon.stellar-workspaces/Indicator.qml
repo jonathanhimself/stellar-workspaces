@@ -8,7 +8,7 @@ import qs.Ui
 
 BarWidget {
     id: root
-    moduleName: "io.github.sudo-make-jon.cosmicland"
+    moduleName: "io.github.sudo-make-jon.stellar-workspaces"
     implicitWidth: grid.implicitWidth
     implicitHeight: grid.implicitHeight
     property real remainder: 0
@@ -39,7 +39,7 @@ BarWidget {
                 verticalPadding: 4
                 onPressed: function(button) {
                     if (button === Qt.MiddleButton) stack.pin(index)
-                    else if (button === Qt.RightButton || modelData.active) Hyprland.dispatch('hl.dsp.event("cosmic:toggle")')
+                    else if (button === Qt.RightButton || modelData.active) Hyprland.dispatch('hl.dsp.event("stellar:toggle")')
                     else stack.choose(index)
                 }
                 onWheelMoved: function(delta) {

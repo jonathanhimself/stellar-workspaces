@@ -2,8 +2,8 @@
 -- and can exist before Hyprland materializes them (empty pins and the spare).
 local M = {}
 local stock = require("default.hypr.monitor-workspaces")
-local state = require("default.hypr.paths").state_home .. "/omarchy/cosmic-pins"
-local session = os.getenv("XDG_RUNTIME_DIR") .. "/hypr/" .. os.getenv("HYPRLAND_INSTANCE_SIGNATURE") .. "/cosmic-stacks"
+local state = require("default.hypr.paths").state_home .. "/omarchy/stellar-pins"
+local session = os.getenv("XDG_RUNTIME_DIR") .. "/hypr/" .. os.getenv("HYPRLAND_INSTANCE_SIGNATURE") .. "/stellar-stacks"
 local stacks, pins, pinOrder, homes = {}, {}, {}, {}
 local last, timer
 
@@ -321,7 +321,7 @@ local function bindings()
       end
     end
   end
-  bind("W", "Workspaces overview", hl.dsp.event("cosmic:toggle"))
+  bind("W", "Workspaces overview", hl.dsp.event("stellar:toggle"))
   bind("Y", "Toggle tiling on this workspace", function()
     hl.exec_cmd("if [ \"$(omarchy-hyprland-workspace-layout-current)\" = floating ]; then omarchy-hyprland-workspace-layout-toggle dwindle; else omarchy-hyprland-workspace-layout-toggle floating; fi")
   end)
@@ -336,7 +336,7 @@ end
 
 function M.setup()
   restore()
-  o.cosmic = M
+  o.stellar = M
   -- Stock lifecycle hooks look up reconcile on this table at event time.
   -- Keep Omarchy's physical monitor identities but not its ten-slot allocator.
   stock.reconcile = function(added)
