@@ -2,6 +2,8 @@
 
 Dynamic, vertical workspaces on each display, with a workspace overview and bar indicator. This is a Hyprland Lua module and an Omarchy shell plugin.
 
+![Stellar Workspaces overview](preview.png)
+
 ## Install or update
 
 From the checkout, as the desktop user in an active Omarchy session:
