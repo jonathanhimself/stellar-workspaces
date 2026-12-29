@@ -107,16 +107,20 @@ local function refresh()
   end
   if #outputs == 0 then return end
   for _, win in ipairs(hl.get_windows()) do
-    if win.mapped and not win.pinned and win.workspace then occupied[win.workspace.id] = true end
+    -- Special workspaces such as qconsole have no numeric ID.
+    local ws = win.mapped and not win.pinned and win.workspace
+    local id = ws and ws.id
+    if id then occupied[id] = true end
   end
   local ids, serial = {}, 99
   for _, ws in ipairs(hl.get_workspaces()) do
-    if ws.id > 0 and not ws.special and ws.monitor then
-      serial = math.max(serial, ws.id)
+    local id = ws.id
+    if id and id > 0 and not ws.special and ws.monitor then
+      serial = math.max(serial, id)
       local name = ws.monitor.name
-      if occupied[ws.id] or active[name] == ws.id then
-        owner[ws.id] = name
-        ids[#ids + 1] = ws.id
+      if occupied[id] or active[name] == id then
+        owner[id] = name
+        ids[#ids + 1] = id
       end
     end
   end
